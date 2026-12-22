@@ -84,7 +84,8 @@ export function useMatch() {
       wsRef.current.close();
     }
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws?matchId=${matchId}&since=${lastSeq.current}`);
+    const wsBase = (import.meta.env.VITE_WS_URL || `${proto}://${location.host}`).replace(/\/+$/, '');
+    const ws = new WebSocket(`${wsBase}/ws?matchId=${matchId}&since=${lastSeq.current}`);
     wsRef.current = ws;
     ws.onopen = () => { retry.current = 0; setStatus('live'); };
     ws.onmessage = (ev) => {
