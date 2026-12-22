@@ -4,7 +4,7 @@ import { applyBall, bucketFor, computeScoreboard, emptyTally, oversString, predi
 import { localCheck } from '../src/moderation.js';
 import { isGrounded, ruleAnswer, answerQuestion, REFUSAL } from '../src/ask.js';
 import { computeStats } from '../src/stats.js';
-import { templateCommentary } from '../src/ai.js';
+import { templateCommentary, templateInningsSummary } from '../src/ai.js';
 import { createLimiter } from '../src/ratelimit.js';
 import { DEMO } from '../src/matches.js';
 
@@ -108,6 +108,19 @@ test('template commentary only uses ball data', () => {
   assert.match(t, /Omkar Patil/);
   assert.match(t, /Arjun Rao/);
   assert.match(t, /10\/1/);
+});
+
+test('template innings summary returns 3 grounded highlights', () => {
+  const balls = [
+    ball({ runs: 6, batRuns: 6, label: '0.1' }),
+    ball({ runs: 4, batRuns: 4, label: '0.2', batter: 'Karthik Iyer' }),
+    ball({ runs: 0, batRuns: 0, label: '0.3', wicket: true, dismissal: 'bowled', batter: 'Karthik Iyer' }),
+  ];
+  const s = templateInningsSummary(balls, DEMO, 1, 1);
+  assert.ok(s);
+  assert.equal(s.highlights.length, 3);
+  assert.match(s.summary, /Chennai Kings/);
+  assert.equal(s.source, 'template');
 });
 
 test('limiter: 5 per 10s window', () => {

@@ -27,6 +27,7 @@ export function createMongoStore({ uri, dbName }) {
         db.collection('predictions').createIndex({ matchId: 1, game: 1, innings: 1, over: 1 }),
         db.collection('predictions').createIndex({ matchId: 1, scored: 1, userId: 1 }),
         db.collection('chat').createIndex({ matchId: 1, ts: 1 }),
+        db.collection('summaries').createIndex({ matchId: 1, game: -1, innings: -1 }),
       ]);
     },
     async close() {
@@ -146,6 +147,22 @@ export function createMongoStore({ uri, dbName }) {
     async getChat(matchId, limit = 50) {
       const docs = await db.collection('chat').find({ matchId }).sort({ ts: -1 }).limit(limit).toArray();
       return docs.reverse().map(strip);
+    },
+
+    async saveSummary(matchId, summary) {
+      const id = `${matchId}:${summary.game}:${summary.innings}`;
+      const body = { matchId, ...summary };
+      await db.collection('summaries').updateOne({ _id: id }, { $set: body }, { upsert: true });
+      return { id, ...body };
+    },
+    async getSummaries(matchId, limit = 10) {
+      const docs = await db
+        .collection('summaries')
+        .find({ matchId })
+        .sort({ ts: -1 })
+        .limit(limit)
+        .toArray();
+      return docs.map(strip);
     },
   };
 }

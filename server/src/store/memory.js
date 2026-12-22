@@ -7,6 +7,7 @@ export function createMemoryStore() {
   const balls = new Map(); // matchId -> ball[] (ascending seq)
   const predictions = []; // docs
   const chat = new Map(); // matchId -> msg[]
+  const summaries = new Map(); // matchId -> summary[]
 
   return {
     kind: 'memory',
@@ -112,6 +113,20 @@ export function createMemoryStore() {
     },
     async getChat(matchId, limit = 50) {
       return (chat.get(matchId) || []).slice(-limit).map((m) => ({ ...m }));
+    },
+
+    async saveSummary(matchId, summary) {
+      if (!summaries.has(matchId)) summaries.set(matchId, []);
+      const list = summaries.get(matchId);
+      const id = `${matchId}:${summary.game}:${summary.innings}`;
+      const s = { id, matchId, ...summary };
+      const idx = list.findIndex((x) => x.id === id);
+      if (idx >= 0) list[idx] = s;
+      else list.push(s);
+      return { ...s };
+    },
+    async getSummaries(matchId, limit = 10) {
+      return (summaries.get(matchId) || []).slice(-limit).reverse().map((s) => ({ ...s }));
     },
   };
 }

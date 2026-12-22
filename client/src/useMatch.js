@@ -2,6 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, m, matchId } from './api.js';
 
 const FEED_LIMIT = 80;
+const SNAPSHOT_KEY = 'kb_offline_snapshot';
+
+function saveSnapshot(data) {
+  try { localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({ ...data, savedAt: Date.now() })); } catch { /* ignore */ }
+}
+function loadSnapshot() {
+  try { return JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || 'null'); } catch { return null; }
+}
 
 /**
  * Loads the match, then keeps it live over a WebSocket.
@@ -12,11 +20,15 @@ export function useMatch() {
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null); // static-ish match info + prediction state
   const [balls, setBalls] = useState([]); // newest last
+  const [scorecardBalls, setScorecardBalls] = useState([]);
   const [scores, setScores] = useState({}); // innings -> score snapshot (current game)
   const [status, setStatus] = useState('connecting'); // connecting | live | reconnecting
   const [chat, setChat] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
+  const [summaries, setSummaries] = useState([]);
   const [overResult, setOverResult] = useState(null);
+  const [offline, setOffline] = useState(false);
+  const [wicketToast, setWicketToast] = useState(null);
 
   const lastSeq = useRef(0);
   const game = useRef(null);
@@ -34,10 +46,25 @@ export function useMatch() {
   const applyBall = useCallback((b) => {
     if (b.seq <= lastSeq.current) return;
     lastSeq.current = b.seq;
-    if (game.current !== null && b.game !== game.current) setScores({});
+    if (game.current !== null && b.game !== game.current) {
+      setScores({});
+      setScorecardBalls([]);
+    }
     game.current = b.game;
+    setOffline(false);
     setScores((s) => ({ ...s, [b.innings]: b.score }));
     setBalls((list) => [...list, b].slice(-FEED_LIMIT));
+    setScorecardBalls((list) => {
+      const next = [...list, b].slice(-1000);
+      return next;
+    });
+    if (b.wicket) {
+      setWicketToast({
+        seq: b.seq,
+        title: `WICKET! ${b.batter} (${b.dismissal || 'out'})`,
+        body: `${b.battingTeam} ${b.score.runs}/${b.score.wickets} (${b.score.overs} ov) · Bowler: ${b.bowler}`,
+      });
+    }
     const prediction = b.inningsEnd
       ? { game: b.matchEnd ? b.game + 1 : b.game, innings: b.matchEnd ? 1 : b.innings + 1, nextOver: 0, lastSeq: b.seq }
       : { game: b.game, innings: b.innings, nextOver: b.over + 1, lastSeq: b.seq };
@@ -52,6 +79,10 @@ export function useMatch() {
 
   const connect = useCallback(() => {
     if (closed.current) return;
+    if (wsRef.current && wsRef.current.readyState !== WebSocket.CLOSED) {
+      wsRef.current.onclose = null;
+      wsRef.current.close();
+    }
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${location.host}/ws?matchId=${matchId}&since=${lastSeq.current}`);
     wsRef.current = ws;
@@ -63,6 +94,9 @@ export function useMatch() {
       else if (msg.type === 'commentary') setBalls((l) => l.map((b) => (b.seq === msg.seq ? { ...b, commentary: msg.text } : b)));
       else if (msg.type === 'chat') setChat((l) => (l.some((x) => x.id === msg.message.id) ? l : [...l, msg.message].slice(-100)));
       else if (msg.type === 'leaderboard') setLeaderboard(msg.leaderboard);
+      else if (msg.type === 'innings_summary') {
+        setSummaries((l) => (l.some((x) => x.id === msg.summary.id) ? l : [msg.summary, ...l].slice(0, 10)));
+      }
       else if (msg.type === 'over_result') {
         setOverResult(msg);
         refreshInfo().catch(() => {});
@@ -81,26 +115,47 @@ export function useMatch() {
     setLoading(true);
     setError(null);
     try {
-      const [infoRes, ballsRes, chatRes, lbRes] = await Promise.all([
+      const [infoRes, ballsRes, chatRes, lbRes, sumRes] = await Promise.all([
         api(m('')),
-        api(m('/balls?tail=60')),
+        api(m('/balls?tail=1000')),
         api(m('/chat')),
         api(m('/leaderboard')),
+        api(m('/summaries')).catch(() => ({ summaries: [] })),
       ]);
       setInfo(infoRes.match);
       const list = ballsRes.balls;
       const g = infoRes.match.game;
       game.current = g;
       lastSeq.current = list.length ? list[list.length - 1].seq : 0;
-      setBalls(list);
+      setBalls(list.slice(-FEED_LIMIT));
+      setScorecardBalls(list);
       setScores(infoRes.match.scoreboard || {});
       setChat(chatRes.messages);
       setLeaderboard(lbRes.leaderboard);
+      setSummaries(sumRes.summaries || []);
+      setOffline(false);
+      saveSnapshot({
+        info: infoRes.match,
+        scores: infoRes.match.scoreboard || {},
+        scorecardBalls: list.slice(-500),
+        summaries: sumRes.summaries || [],
+      });
       setLoading(false);
       connect();
     } catch (e) {
-      setError(e.message);
-      setLoading(false);
+      const snap = loadSnapshot();
+      if (snap?.info) {
+        setInfo(snap.info);
+        setScores(snap.scores || {});
+        setScorecardBalls(snap.scorecardBalls || []);
+        setSummaries(snap.summaries || []);
+        setOffline(true);
+        setStatus('reconnecting');
+        setLoading(false);
+      } else {
+        setError(e.message);
+        setLoading(false);
+      }
     }
   }, [connect]);
 
@@ -115,15 +170,32 @@ export function useMatch() {
         connect();
       }
     };
+    const onVisibilityChange = () => { if (!document.hidden) wake(); };
     window.addEventListener('online', wake);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       closed.current = true;
       clearTimeout(timer.current);
       wsRef.current?.close();
       window.removeEventListener('online', wake);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [load, connect]);
 
-  return { loading, error, retry: load, info, balls, scores, status, chat, setChat, leaderboard, setLeaderboard, overResult, refreshInfo };
+  useEffect(() => {
+    if (!info || offline || !scorecardBalls.length) return;
+    saveSnapshot({
+      info,
+      scores,
+      scorecardBalls: scorecardBalls.slice(-500),
+      summaries,
+    });
+  }, [info, scores, scorecardBalls, summaries, offline]);
+
+  return {
+    loading, error, retry: load, info, balls, scorecardBalls, scores,
+    status, offline, chat, setChat, leaderboard, setLeaderboard,
+    summaries, overResult, wicketToast, dismissWicketToast: () => setWicketToast(null),
+    refreshInfo,
+  };
 }

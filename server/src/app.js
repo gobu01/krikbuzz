@@ -130,6 +130,10 @@ export function createApp({ config, store, hub, engine, ai, simulator }) {
     res.json({ leaderboard: await store.leaderboard(req.match.id, 50) });
   }));
 
+  app.get('/api/matches/:id/summaries', withMatch, wrap(async (req, res) => {
+    res.json({ summaries: await store.getSummaries(req.match.id, 10) });
+  }));
+
   // ---------- chat ----------
   app.get('/api/matches/:id/chat', withMatch, wrap(async (req, res) => {
     const msgs = await store.getChat(req.match.id, 50);

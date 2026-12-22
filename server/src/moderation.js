@@ -53,7 +53,7 @@ export function createModerator(ai) {
       const local = localCheck(text);
       if (local.blocked) return local;
       if (!ai.enabled) return { blocked: false };
-      const out = await ai.generate({ system: SYSTEM, prompt: JSON.stringify({ message: text }), json: true, maxTokens: 60 });
+      const out = await ai.generate({ system: SYSTEM, prompt: JSON.stringify({ message: text }), json: true, maxTokens: 120 });
       if (!out) return { blocked: false }; // fail open: local filter already ran
       try {
         const parsed = JSON.parse(out);

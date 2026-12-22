@@ -1,6 +1,7 @@
 // Ingest pipeline: every delivery goes through here, in order, exactly once.
 //   assign seq + score snapshot -> persist -> broadcast -> score predictions -> (async) commentary
 import { applyBall, bucketFor, emptyTally, predictionPoints, snapshot, ballLabel } from './scoring.js';
+import { getMatch } from './matches.js';
 
 export function createEngine({ store, hub, ai, log = console }) {
   const states = new Map();
@@ -63,6 +64,24 @@ export function createEngine({ store, hub, ai, log = console }) {
     });
   }
 
+  function queueInningsSummary(matchId, game, innings) {
+    setImmediate(async () => {
+      try {
+        const match = getMatch(matchId);
+        if (!match || !ai.inningsSummary) return;
+        const gameBalls = await store.getBalls(matchId, { game });
+        const inningsBalls = gameBalls.filter((b) => b.innings === innings);
+        if (!inningsBalls.length) return;
+        const summary = await ai.inningsSummary(inningsBalls, match, game, innings);
+        if (!summary) return;
+        const saved = await store.saveSummary(matchId, summary);
+        hub.broadcast(matchId, { type: 'innings_summary', summary: saved });
+      } catch (e) {
+        log.warn?.('innings summary failed', e.message);
+      }
+    });
+  }
+
   async function doIngest(matchId, d) {
     const s = stateOf(matchId);
     // ---- synchronous section: state (and therefore prediction locking) updates first ----
@@ -116,6 +135,7 @@ export function createEngine({ store, hub, ai, log = console }) {
     await store.addBall(matchId, ball);
     hub.broadcast(matchId, { type: 'ball', ...ball });
     queueCommentary(matchId, ball);
+    if (d.inningsEnd) queueInningsSummary(matchId, d.game, d.innings);
     if (finishedOver) await scoreOver(matchId, finishedOver.game, finishedOver.innings, finishedOver.over, finishedOver.runs);
     return ball;
   }

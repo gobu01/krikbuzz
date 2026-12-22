@@ -2,16 +2,18 @@
 
 A real-time cricket match centre: live scoreboard, ball-by-ball feed with AI commentary, over-by-over predictions with a live leaderboard, fan chat with AI moderation, and "Ask the match".
 
-Stack: Node 22 + Express + `ws`, MongoDB, React (Vite), Gemini for AI.
+Stack: Node 22+ + Express + `ws`, MongoDB Atlas, React (Vite), Gemini (`gemini-3.5-flash-lite`) for AI.
 
 ## Run it
 
 ```bash
 npm run install:all
 npm run build                 # builds client/dist, served by the API server
-cp .env.example .env          # then export the variables (or set them in your host)
+cp .env.example .env          # then fill in MONGODB_URI, JWT_SECRET, ADMIN_*, GEMINI_API_KEY
 npm start                     # http://localhost:8080
 ```
+
+`.env` is loaded automatically at startup (existing shell environment variables take precedence).
 
 Dev with hot reload: `npm --prefix server start` and `npm --prefix client run dev` (Vite proxies `/api` and `/ws` to :8080).
 
@@ -19,20 +21,21 @@ Docker: `docker build -t krikbuzz . && docker run -p 8080:8080 --env-file .env k
 
 | Variable | Purpose |
 |---|---|
-| `MONGODB_URI`, `MONGODB_DB` | Persistent storage. **Unset = in-memory store (data lost on restart).** |
+| `MONGODB_URI`, `MONGODB_DB` | Persistent storage (note: MongoDB Atlas database names are case-sensitive). **Unset = in-memory store (data lost on restart).** |
 | `JWT_SECRET` | Token signing key. Unset = random per boot. |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Seeds the one admin account. Signup can only ever create `fan`s. |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | Enables AI commentary, Q&A phrasing, moderation. Unset = deterministic fallbacks. |
-| `BALL_INTERVAL_MS` | Demo pace (default 2000, spec needs at most 3000). |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Seeds the admin account if that email does not already exist. Signup can only ever create `fan`s. |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | Enables AI commentary, Q&A phrasing, moderation and innings summaries (default `gemini-3.5-flash-lite`). Unset = deterministic fallbacks. |
+| `AI_TIMEOUT_MS` | Timeout per Gemini request in ms (default `6000`). |
+| `BALL_INTERVAL_MS` | Demo pace (default `2000`, spec needs at most `3000`). |
 | `SIMULATOR=off` | Disable the timer (tests drive balls through the admin endpoint). |
 
 ## Tests
 
 ```bash
-npm test      # 22 tests: unit (scoring, moderation, grounding, limiter) + HTTP/WebSocket contract tests
+npm test      # 24 tests: unit (scoring, moderation, grounding, summary, limiter) + HTTP/WebSocket contract tests
 ```
 
-Contract tests boot the real server on a random port and cover auth and roles, sequenced balls and `since` replay, scoreboard correct to the ball, reconnect replay order, 50 simultaneous WebSocket clients each receiving every ball within 1 s, prediction locking/duplicates/scoring/leaderboard, chat rate limit (429) and moderation (422), and grounded Ask answers and refusals.
+Contract tests boot the real server on a random port and cover auth and roles, sequenced balls and `since` replay, scoreboard correct to the ball, reconnect replay order, 50 simultaneous WebSocket clients each receiving every ball within 1 s, prediction locking/duplicates/scoring/leaderboard, chat rate limit (429) and moderation (422), grounded Ask answers and refusals, and innings summaries.
 
 ## API
 
@@ -44,7 +47,8 @@ All bodies are JSON; auth is `Authorization: Bearer <token>`.
 | `POST /api/auth/signup`, `POST /api/auth/login` | `{token, user}`; `GET /api/auth/me` |
 | `GET /api/matches`, `GET /api/matches/:id` | live scoreboard, current batter/bowler, prediction state |
 | `GET /api/matches/:id/balls?since=<seq>&tail=<n>` | `{balls}` with `seq > since`, ascending |
-| `WS /ws?matchId=<id>&since=<seq>` | messages: `ball` (with `seq`), `commentary`, `chat`, `leaderboard`, `over_result` |
+| `GET /api/matches/:id/summaries` | completed innings summaries with 3 grounded highlights |
+| `WS /ws?matchId=<id>&since=<seq>` | messages: `ball` (with `seq`), `commentary`, `chat`, `leaderboard`, `over_result`, `innings_summary` |
 | `POST /api/matches/:id/predictions` | `{innings, over, bucket}`; bucket `"0-5"`, `"6-10"`, `"11+"`; 201 / 400 / 401 / 409 |
 | `GET /api/matches/:id/predictions/mine`, `GET /api/matches/:id/leaderboard` | |
 | `GET/POST /api/matches/:id/chat` | POST `{text}`: 201 / 400 / 401 / **422** moderated / **429** rate limited |
@@ -68,7 +72,8 @@ Because persistence happens before broadcast, a ball is always in the stored rep
 
 ### How the AI is stopped from inventing stats
 
-- **Commentary**: the model only sees that one ball's fields. Its output is rejected if it contains any number not present in that input, or runs long, and a deterministic template (also built only from the ball) is used instead. It runs after the ball is persisted and broadcast, off the hot path, with a 4 s timeout, so a slow or dead LLM can never delay the feed.
+- **Commentary**: the model only sees that one ball's fields. Its output is rejected if it contains any number not present in that input, or runs long, and a deterministic template (also built only from the ball) is used instead. It runs after the ball is persisted and broadcast, off the hot path, with a 6 s timeout, a 429 rate-limit cooldown, and background throttling (12 s routine / 6 s key events) so a slow or rate-limited LLM never blocks the feed or burns free-tier quota.
+- **Innings summaries**: generated when an innings ends with 3 highlights. Every number in the LLM JSON must appear in the computed facts JSON, otherwise a deterministic 3-highlight summary is stored.
 - **Ask the match**: numbers come from code, not the model.
   1. Recognised questions (top scorer, score, wickets, run rate, boundaries, extras, last wicket, target, a named player...) are answered by deterministic queries over the stored balls.
   2. Anything else may be phrased by the LLM from a facts JSON built from the stored balls; the reply is accepted only if every number is in the facts, no number is written as a word, and every capitalised name is a known player or team.
@@ -83,6 +88,9 @@ Because persistence happens before broadcast, a ball is always in the stored rep
 
 ## Honest status
 
-Implemented: M1 to M7. Not implemented: G1 (Redis pub/sub across 2 instances; the seam is described above), G2 (innings summary), and the bonus items.
-
-Not verified in the environment this was built in: there was no MongoDB server and no Gemini key available, so `store/mongo.js` and the Gemini calls were **not run against the real services**. The Mongo store implements the same interface as the in-memory store that the test suite exercises, but run the tests against a real instance before relying on it, and check Gemini output quality with your key. The fallbacks (template commentary, local moderation, rule-based Ask) are what the tests cover. The UI was built and bundled but not exercised in a browser here. There is no live deployment yet.
+- **Implemented:** M1–M7, **G2** (AI innings summary with 3 highlights), **wicket alerts** (in-app toast + browser `Notification` API when tab is open), **voice "Ask the match"** (Web Speech API), and **offline scorecard** (service worker shell cache + `localStorage` snapshot).
+- **Not implemented / partial:**
+  - **G1** (Redis pub/sub across 2 instances; the `hub.broadcast` seam is documented above).
+  - **PWA installability:** `client/public/manifest.webmanifest` currently has `"icons": []`.
+  - **Background Web Push (VAPID):** wicket notifications work while the app is open, not when closed.
+- **Verified:** All 24 unit/contract tests pass (`npm test`), client production build succeeds (`npm run build`), and end-to-end startup verified against live MongoDB Atlas (`krikbuzz`) and Gemini (`gemini-3.5-flash-lite`). On Gemini's free tier, background commentary uses the 429 cooldown and throttling described above and falls back to grounded templates whenever quota is exhausted.

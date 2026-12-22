@@ -240,3 +240,9 @@ test('ask: grounded answers and refusals', async () => {
   assert.match(w.body.answer, /can't/i);
   assert.equal((await api('/api/matches/demo/ask', { body: { question: '' } })).status, 400);
 });
+
+test('summaries endpoint returns an innings summary list', async () => {
+  const r = await api('/api/matches/demo/summaries');
+  assert.equal(r.status, 200);
+  assert.ok(Array.isArray(r.body.summaries));
+});

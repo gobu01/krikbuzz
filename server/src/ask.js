@@ -43,7 +43,6 @@ export function ruleAnswer(question, stats, match) {
   if (FORECAST.test(q)) return "I can't predict what will happen next; I only report what has already happened in the match data.";
   const inn = stats.innings;
   const innKeys = Object.keys(inn).sort();
-  const cur = inn[innKeys[innKeys.length - 1]];
 
   const player = findPlayer(question, match);
   if (player) {
