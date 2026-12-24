@@ -49,12 +49,14 @@
 html {
   -webkit-text-size-adjust: 100%;
   scroll-behavior: smooth;
+  overflow-x: clip;
 }
 
 body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-body);
@@ -952,6 +954,7 @@ label input {
 .table-scroll {
   width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .scorecard-table,
 .lb {
@@ -1583,7 +1586,19 @@ label input {
   .header-match { display: none; }
   .sync-label { display: none; }
   .masthead {
-    grid-template-columns: minmax(150px, 1fr) auto auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .header-sync {
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 8px 12px;
+  }
+  .account-link { padding: 0 12px; }
+  .account-button { padding: 0 14px; }
+  .tab {
+    padding: 0 10px;
+    font-size: 0.74rem;
+    gap: 6px;
   }
   .predictions-layout,
   .chat-layout,
@@ -1598,12 +1613,57 @@ label input {
 }
 
 @media (max-width: 640px) {
-  .brand { padding: 8px 12px; gap: 7px; }
+  /* Prevent iOS Safari zoom on input focus */
+  input, select, textarea { font-size: 16px; }
+
+  /* Two-row mobile header: brand + account on row 1, status + alerts on row 2 */
+  .masthead {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "brand account"
+      "sync sync";
+    min-height: 0;
+  }
+  .brand {
+    grid-area: brand;
+    padding: 9px 12px;
+    gap: 7px;
+    border-right: 0;
+  }
   .brand-text strong { font-size: 1.2rem; }
-  .header-sync { padding: 8px 10px; gap: 8px; }
+  .header-account {
+    grid-area: account;
+    justify-content: flex-end;
+  }
+  .account-link {
+    padding: 0 10px;
+    font-size: 0.7rem;
+  }
+  .account-button {
+    padding: 0 12px;
+    font-size: 0.7rem;
+  }
+  .account-name { max-width: 96px; }
+
+  .header-sync {
+    grid-area: sync;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 7px 12px;
+    border-top: 1px solid var(--line-soft);
+    border-right: 0;
+    background: var(--surface-subtle);
+  }
+  .sync-label {
+    display: inline;
+    font-size: 0.64rem;
+  }
+  .alert-toggle {
+    min-height: 30px;
+    padding: 0 10px;
+  }
   .header-score { display: none; }
-  .account-link { padding: 0 10px; font-size: 0.68rem; }
-  .account-button { padding: 0 12px; font-size: 0.68rem; }
 
   .mobile-strip {
     display: flex;
@@ -1612,44 +1672,59 @@ label input {
     gap: 10px;
     padding: 6px 12px;
     border-top: 1px solid var(--line-soft);
-    background: var(--surface-subtle);
+    background: var(--surface);
     color: var(--ink);
     font-size: 0.7rem;
     font-weight: 600;
     text-transform: uppercase;
   }
   .mobile-title {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .mobile-score {
     color: var(--navy);
-    font-size: 0.64rem;
+    font-size: 0.66rem;
     white-space: nowrap;
   }
 
+  /* Keep all 5 tabs fully visible with no clipping */
+  .tabs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    overflow-x: visible;
+  }
   .tab {
-    min-height: 42px;
-    padding: 0 8px;
-    font-size: 0.7rem;
-    gap: 5px;
+    min-height: 44px;
+    padding: 4px 3px;
+    font-size: 0.66rem;
+    letter-spacing: 0.02em;
+    gap: 3px;
+    white-space: normal;
+    line-height: 1.15;
+    text-align: center;
   }
   .tab-label-full { display: none; }
   .tab-label-short { display: inline; }
   .tab-count { display: none; }
 
-  #main { padding: 12px 12px 32px; }
+  #main { padding: 12px 10px 36px; }
 
   .score-main {
     align-items: flex-start;
     gap: 12px;
     padding: 16px 14px 14px;
   }
-  .score-context h1 { font-size: 1.5rem; }
-  .score-context p { font-size: 0.8rem; }
-  .score-total > strong { font-size: 2.7rem; }
-  .score-overs { font-size: 0.62rem; }
+  .score-context h1 { font-size: 1.45rem; }
+  .score-context p { font-size: 0.82rem; }
+  .score-total > strong { font-size: 2.65rem; }
+  .score-overs {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    font-size: 0.66rem;
+    gap: 6px;
+  }
   .score-details {
     flex-direction: column;
     align-items: flex-start;
@@ -1660,7 +1735,7 @@ label input {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
-    gap: 8px;
+    gap: 10px 8px;
   }
   .score-metric {
     min-width: 0;
@@ -1670,41 +1745,140 @@ label input {
     padding-left: 0;
     border-left: 0;
   }
+  .score-metric:nth-child(3) {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    border-left: 0;
+    border-top: 1px solid var(--line-soft);
+    padding-top: 8px;
+  }
   .chase-strip { width: 100%; }
 
-  .page-heading {
+  .page-heading,
+  .section-header,
+  .data-section-head {
+    flex-wrap: wrap;
     align-items: flex-start;
     padding: 14px;
+    gap: 8px 12px;
   }
   .page-heading h2 { font-size: 1.35rem; }
+  .section-header h2 { font-size: 1.15rem; }
   .heading-meta {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
   }
 
-  .feed-tools { padding: 10px 14px; }
-  .row {
-    grid-template-columns: 48px 32px minmax(0, 1fr);
-    gap: 10px;
-    padding: 10px 14px;
+  .feed-tools {
+    padding: 10px 12px;
+    gap: 6px;
   }
-  .txt { font-size: 0.86rem; }
+  .feed-filter {
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 0.72rem;
+  }
+  .row {
+    grid-template-columns: 46px 32px minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px 12px;
+  }
+  .txt { font-size: 0.88rem; }
 
   .prediction-body,
   .ask-body { padding: 14px; }
-  .buckets { gap: 6px; }
-  .bucket { min-height: 54px; font-size: 0.8rem; }
+  .buckets { gap: 8px; }
+  .bucket { min-height: 54px; font-size: 0.84rem; }
+
+  .composer {
+    flex-wrap: wrap;
+  }
+  .composer input {
+    flex: 1 1 100%;
+  }
+  .composer .btn,
+  .composer .btn-voice {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .chat-panel .composer { padding: 10px 12px; }
+  .chat-panel .log {
+    height: min(46vh, 380px);
+    min-height: 200px;
+    padding: 12px;
+  }
+  .suggest {
+    min-height: 36px;
+    padding: 6px 10px;
+    font-size: 0.76rem;
+    text-align: left;
+  }
 
   .scorecard-heading { flex-direction: column; }
+  .innings-switch { width: 100%; }
+  .innings-switch button { flex: 1 1 auto; }
   .scorecard-table th,
-  .scorecard-table td {
+  .scorecard-table td,
+  .lb th,
+  .lb td {
     padding: 9px 10px;
-    font-size: 0.76rem;
+    font-size: 0.78rem;
+  }
+  .fall-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+    padding: 12px;
+    gap: 8px;
+  }
+  .fall-list li { min-width: 0; }
+
+  .sign-in-actions {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .wicket-toast {
+    left: 12px;
+    right: 12px;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    max-width: none;
+    justify-content: space-between;
   }
 
   .auth-masthead { grid-template-columns: auto auto; }
   .auth-page-caption { display: none; }
   .auth-page-main { width: calc(100% - 24px); gap: 14px; padding: 16px 0 32px; }
   .auth.card { padding: 18px; }
+  .auth-switch { flex-wrap: wrap; }
+}
+
+@media (max-width: 420px) {
+  .brand { padding: 8px 10px; gap: 6px; }
+  .brand-text strong { font-size: 1.08rem; }
+  .brand-live { font-size: 0.54rem; padding: 2px 4px; }
+  .account-link { padding: 0 8px; font-size: 0.66rem; }
+  .account-button { padding: 0 10px; font-size: 0.66rem; }
+  .account-name { max-width: 72px; }
+
+  .tab {
+    font-size: 0.62rem;
+    padding: 4px 2px;
+    letter-spacing: 0.01em;
+  }
+
+  .score-main {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .score-total { text-align: left; }
+  .score-overs { justify-content: flex-start; }
+
+  .buckets { gap: 6px; }
+  .bucket {
+    min-height: 50px;
+    font-size: 0.78rem;
+  }
 }
