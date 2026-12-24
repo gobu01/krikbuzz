@@ -146,10 +146,14 @@ export function useMatch() {
     } catch (e) {
       const snap = loadSnapshot();
       if (snap?.info) {
+        const cachedBalls = snap.scorecardBalls || [];
         setInfo(snap.info);
         setScores(snap.scores || {});
-        setScorecardBalls(snap.scorecardBalls || []);
+        setBalls(cachedBalls.slice(-FEED_LIMIT));
+        setScorecardBalls(cachedBalls);
         setSummaries(snap.summaries || []);
+        game.current = snap.info.game;
+        lastSeq.current = cachedBalls.length ? cachedBalls[cachedBalls.length - 1].seq : 0;
         setOffline(true);
         setStatus('reconnecting');
         setLoading(false);
