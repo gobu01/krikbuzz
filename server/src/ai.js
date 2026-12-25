@@ -176,10 +176,11 @@ async function inningsSummaryFor(balls, match, game, innings, generate, enabled)
   if (!fallback || !enabled) return fallback;
   const stats = computeStats(balls);
   const factsText = JSON.stringify(buildFacts(stats, match));
-  const raw = await generate({ system: SUMMARY_SYSTEM, prompt: `FACTS:\n${factsText}`, json: true, maxTokens: 320 });
+  const raw = await generate({ system: SUMMARY_SYSTEM, prompt: `FACTS:\n${factsText}`, json: true, maxTokens: 512 });
   if (!raw) return fallback;
   try {
-    const parsed = JSON.parse(raw);
+    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+    const parsed = JSON.parse(cleaned);
     const summary = typeof parsed.summary === 'string' ? parsed.summary.trim() : '';
     const highlights = Array.isArray(parsed.highlights)
       ? parsed.highlights.map((h) => String(h).trim()).filter(Boolean)
