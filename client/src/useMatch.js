@@ -46,18 +46,18 @@ export function useMatch() {
   const applyBall = useCallback((b) => {
     if (b.seq <= lastSeq.current) return;
     lastSeq.current = b.seq;
-    if (game.current !== null && b.game !== game.current) {
-      setScores({});
-      setScorecardBalls([]);
-    }
+    const isNewGame = game.current !== null && b.game !== game.current;
     game.current = b.game;
     setOffline(false);
-    setScores((s) => ({ ...s, [b.innings]: b.score }));
-    setBalls((list) => [...list, b].slice(-FEED_LIMIT));
-    setScorecardBalls((list) => {
-      const next = [...list, b].slice(-1000);
-      return next;
-    });
+    if (isNewGame) {
+      setScores({ [b.innings]: b.score });
+      setBalls([b]);
+      setScorecardBalls([b]);
+    } else {
+      setScores((s) => ({ ...s, [b.innings]: b.score }));
+      setBalls((list) => [...list, b].slice(-FEED_LIMIT));
+      setScorecardBalls((list) => [...list, b].slice(-1000));
+    }
     if (b.wicket) {
       setWicketToast({
         seq: b.seq,
@@ -124,10 +124,11 @@ export function useMatch() {
         api(m('/summaries')).catch(() => ({ summaries: [] })),
       ]);
       setInfo(infoRes.match);
-      const list = ballsRes.balls;
+      const rawList = ballsRes.balls;
       const g = infoRes.match.game;
+      const list = Number.isInteger(g) && g >= 1 ? rawList.filter((b) => b.game === g) : rawList;
       game.current = g;
-      lastSeq.current = list.length ? list[list.length - 1].seq : 0;
+      lastSeq.current = rawList.length ? rawList[rawList.length - 1].seq : 0;
       setBalls(list.slice(-FEED_LIMIT));
       setScorecardBalls(list);
       setScores(infoRes.match.scoreboard || {});
