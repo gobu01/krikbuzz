@@ -53,6 +53,12 @@ export default function Scorecard({ balls, info, scores, summaries = [], offline
   const { batters, bowlers, fall } = scorecardStats(inningsBalls);
   const score = scores[selectedInnings];
 
+  const maxOvers = info?.oversPerInnings || 20;
+  const validSummaries = summaries.filter(
+    (s) => Number.isInteger(s.game) && s.game >= 1 && Number(s.overs) <= maxOvers,
+  );
+  const latestSummary = validSummaries.find((s) => s.game === info?.game) || validSummaries[0] || null;
+
   useEffect(() => {
     if (info?.current?.innings) setInnings(info.current.innings);
   }, [info?.current?.innings]);
@@ -73,18 +79,18 @@ export default function Scorecard({ balls, info, scores, summaries = [], offline
         </div>
       )}
 
-      {summaries.length > 0 && (
+      {latestSummary && (
         <section className="data-section summary-section" aria-label="Innings summaries">
           <div className="data-section-head">
             <h3>Innings summary · 3 highlights</h3>
-            <span>{summaries[0].source === 'ai' ? 'AI summary' : 'Match data'}</span>
+            <span>{latestSummary.source === 'ai' ? 'AI summary' : 'Match data'}</span>
           </div>
           <div className="summary-body">
             <p className="summary-lead">
-              <strong>{summaries[0].team} ({summaries[0].score}, {summaries[0].overs} ov)</strong> — {summaries[0].summary}
+              <strong>{latestSummary.team} ({latestSummary.score}, {latestSummary.overs} ov)</strong> — {latestSummary.summary}
             </p>
             <ul className="summary-highlights">
-              {summaries[0].highlights.map((h, i) => (
+              {latestSummary.highlights.map((h, i) => (
                 <li key={i}>{h}</li>
               ))}
             </ul>

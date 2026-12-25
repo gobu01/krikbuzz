@@ -66,6 +66,7 @@ export function createEngine({ store, hub, ai, log = console }) {
   }
 
   function queueInningsSummary(matchId, game, innings) {
+    if (!Number.isInteger(game) || game < 1) return;
     setImmediate(async () => {
       try {
         const match = getMatch(matchId);

@@ -158,7 +158,7 @@ export function createMongoStore({ uri, dbName }) {
     async getSummaries(matchId, limit = 10) {
       const docs = await db
         .collection('summaries')
-        .find({ matchId })
+        .find({ matchId, game: { $type: 'number', $gte: 1 } })
         .sort({ ts: -1 })
         .limit(limit)
         .toArray();

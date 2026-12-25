@@ -145,7 +145,12 @@ export function createApp({ config, store, hub, engine, ai, simulator }) {
   }));
 
   app.get('/api/matches/:id/summaries', withMatch, wrap(async (req, res) => {
-    res.json({ summaries: await store.getSummaries(req.match.id, 10) });
+    const raw = await store.getSummaries(req.match.id, 10);
+    const maxOvers = req.match.oversPerInnings || OVERS_PER_INNINGS;
+    const summaries = raw.filter(
+      (s) => Number.isInteger(s.game) && s.game >= 1 && Number(s.overs) <= maxOvers,
+    );
+    res.json({ summaries });
   }));
 
   // ---------- chat ----------
