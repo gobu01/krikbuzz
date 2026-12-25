@@ -3,7 +3,7 @@ import Tabs from './Tabs.jsx';
 
 export default function Header({ match, auth, onSignOut, tab, setTab, alertsEnabled, onToggleAlerts }) {
   const currentScore = match.scores[match.info?.current?.innings];
-  const lastSeq = match.balls.at(-1)?.seq;
+  const matchBalls = match.scorecardBalls.length || match.balls.length;
 
   return (
     <div className="nav-shell">
@@ -35,7 +35,7 @@ export default function Header({ match, auth, onSignOut, tab, setTab, alertsEnab
           <div className="header-sync">
             <ConnectionBadge status={match.status} />
             <span className="sync-label">
-              {lastSeq ? `Ball #${lastSeq}` : 'Ready'}
+              {matchBalls ? `Ball #${matchBalls}` : 'Ready'}
             </span>
             {typeof Notification !== 'undefined' && (
               <button
