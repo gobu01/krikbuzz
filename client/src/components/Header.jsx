@@ -1,7 +1,7 @@
 import { ConnectionBadge } from './Shared.jsx';
 import Tabs from './Tabs.jsx';
 
-export default function Header({ match, auth, onSignOut, tab, setTab, alertsEnabled, onToggleAlerts }) {
+export default function Header({ match, auth, tab, setTab, alertsEnabled, onToggleAlerts }) {
   const currentScore = match.scores[match.info?.current?.innings];
   const matchBalls = match.scorecardBalls.length || match.balls.length;
 
@@ -58,16 +58,19 @@ export default function Header({ match, auth, onSignOut, tab, setTab, alertsEnab
 
           <div className="header-account">
             {auth ? (
-              <button
-                className="account-button"
-                type="button"
-                onClick={onSignOut}
-                aria-label={`Sign out ${auth.user.name}`}
+              <a
+                className="profile-link"
+                href="/profile"
+                aria-label={`Open profile for ${auth.user.name}`}
               >
+                <span className="profile-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" />
+                  </svg>
+                </span>
                 <span className="account-name">{auth.user.name}</span>
-                <span className="account-sep" aria-hidden="true">·</span>
-                <span>Sign out</span>
-              </button>
+              </a>
             ) : (
               <div className="account-actions">
                 <a className="account-link" href="/login">Log in</a>

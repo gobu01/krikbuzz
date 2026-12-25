@@ -9,27 +9,24 @@ import Predictions from './components/Predictions.jsx';
 import Chat from './components/Chat.jsx';
 import Ask from './components/Ask.jsx';
 import AuthPage from './components/AuthPage.jsx';
+import ProfilePage from './components/ProfilePage.jsx';
 import { ErrorBox, Skeleton } from './components/Shared.jsx';
 
 export default function App() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/login') return <AuthPage mode="login" />;
   if (path === '/signup') return <AuthPage mode="signup" />;
+  if (path === '/profile') return <ProfilePage />;
   return <MatchApp />;
 }
 
 function MatchApp() {
   const match = useMatch();
-  const [auth, setAuth] = useState(() => session.load());
+  const [auth] = useState(() => session.load());
   const [tab, setTab] = useState('feed');
   const [alertsEnabled, setAlertsEnabled] = useState(() => {
     try { return localStorage.getItem('kb_wicket_alerts') === '1'; } catch { return false; }
   });
-
-  const signOut = () => {
-    session.clear();
-    setAuth(null);
-  };
 
   const toggleAlerts = async () => {
     if (alertsEnabled) {
@@ -63,7 +60,6 @@ function MatchApp() {
       <Header
         match={match}
         auth={auth}
-        onSignOut={signOut}
         tab={tab}
         setTab={setTab}
         alertsEnabled={alertsEnabled}
