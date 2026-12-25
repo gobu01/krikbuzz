@@ -2,5 +2,6 @@ node_modules/
 client/dist/
 .env
 gha-creds-*.json
+.firebase/
 
 .vscode/
