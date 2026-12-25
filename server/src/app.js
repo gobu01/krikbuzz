@@ -32,9 +32,23 @@ export function createApp({ config, store, hub, engine, ai, simulator }) {
     next();
   };
 
+  async function currentGameBalls(matchId, last) {
+    if (!last) return [];
+    if (Number.isInteger(last.game) && last.game >= 1) {
+      return store.getBalls(matchId, { game: last.game });
+    }
+    // Fallback for legacy balls stored with game: null/undefined: slice from after the previous matchEnd.
+    const recent = await store.getBalls(matchId, { tail: 300 });
+    let start = 0;
+    for (let i = recent.length - 2; i >= 0; i--) {
+      if (recent[i].matchEnd) { start = i + 1; break; }
+    }
+    return recent.slice(start);
+  }
+
   async function matchState(match) {
     const last = await store.getLastBall(match.id);
-    const balls = last ? await store.getBalls(match.id, { game: last.game }) : [];
+    const balls = await currentGameBalls(match.id, last);
     return {
       id: match.id,
       title: match.title,
@@ -163,7 +177,7 @@ export function createApp({ config, store, hub, engine, ai, simulator }) {
     const gate = askLimiter.hit(req.ip);
     if (!gate.ok) return res.status(429).set('Retry-After', String(Math.ceil(gate.retryAfterMs / 1000))).json({ error: 'Too many questions. Try again shortly.' });
     const last = await store.getLastBall(req.match.id);
-    const balls = last ? await store.getBalls(req.match.id, { game: last.game }) : [];
+    const balls = await currentGameBalls(req.match.id, last);
     const { answer, source } = await answerQuestion({ question, balls, match: req.match, ai });
     res.json({ answer, source });
   }));

@@ -29,9 +29,10 @@ export function createEngine({ store, hub, ai, log = console }) {
     const s = stateOf(matchId);
     const last = await store.getLastBall(matchId);
     if (!last) return;
-    s.seq = last.seq;
+    s.seq = Number.isInteger(last.seq) ? last.seq : 0;
     // A restart abandons any half-played game: start the next one cleanly.
-    s.game = last.game + 1;
+    const prevGame = Number.isInteger(last.game) && last.game >= 1 ? last.game : 0;
+    s.game = prevGame + 1;
     s.innings = 1;
     s.nextOver = 0;
     s.tally = emptyTally();
@@ -86,10 +87,11 @@ export function createEngine({ store, hub, ai, log = console }) {
     const s = stateOf(matchId);
     // ---- synchronous section: state (and therefore prediction locking) updates first ----
     s.seq += 1;
-    s.game = d.game;
+    const game = Number.isInteger(d.game) && d.game >= 1 ? d.game : (Number.isInteger(s.game) && s.game >= 1 ? s.game : 1);
+    s.game = game;
     s.innings = d.innings;
     s.tally = applyBall(s.tally, d);
-    const key = `${d.game}:${d.innings}:${d.over}`;
+    const key = `${game}:${d.innings}:${d.over}`;
     if (s.overKey !== key) {
       s.overKey = key;
       s.overRuns = 0;
@@ -101,7 +103,7 @@ export function createEngine({ store, hub, ai, log = console }) {
     const ball = {
       matchId,
       seq: s.seq,
-      game: d.game,
+      game,
       innings: d.innings,
       over: d.over,
       ballInOver: d.ballInOver,
@@ -123,19 +125,19 @@ export function createEngine({ store, hub, ai, log = console }) {
       commentary: null,
       ts: Date.now(),
     };
-    const finishedOver = overDone ? { game: d.game, innings: d.innings, over: d.over, runs: s.overRuns } : null;
+    const finishedOver = overDone ? { game, innings: d.innings, over: d.over, runs: s.overRuns } : null;
     if (d.inningsEnd) {
       s.tally = emptyTally();
       s.overKey = null;
       s.nextOver = 0;
       s.innings = d.matchEnd ? 1 : d.innings + 1;
-      s.game = d.matchEnd ? d.game + 1 : d.game;
+      s.game = d.matchEnd ? game + 1 : game;
     }
     // ---- persist first, then fan out, so replay-from-storage can never miss a live ball ----
     await store.addBall(matchId, ball);
     hub.broadcast(matchId, { type: 'ball', ...ball });
     queueCommentary(matchId, ball);
-    if (d.inningsEnd) queueInningsSummary(matchId, d.game, d.innings);
+    if (d.inningsEnd) queueInningsSummary(matchId, game, d.innings);
     if (finishedOver) await scoreOver(matchId, finishedOver.game, finishedOver.innings, finishedOver.over, finishedOver.runs);
     return ball;
   }
