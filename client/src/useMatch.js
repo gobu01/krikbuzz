@@ -32,6 +32,7 @@ export function useMatch() {
 
   const lastSeq = useRef(0);
   const game = useRef(null);
+  const innings = useRef(null);
   const wsRef = useRef(null);
   const retry = useRef(0);
   const timer = useRef(null);
@@ -47,12 +48,18 @@ export function useMatch() {
     if (b.seq <= lastSeq.current) return;
     lastSeq.current = b.seq;
     const isNewGame = game.current !== null && b.game !== game.current;
+    const isNewInnings = !isNewGame && innings.current !== null && b.innings !== innings.current;
     game.current = b.game;
+    innings.current = b.innings;
     setOffline(false);
     if (isNewGame) {
       setScores({ [b.innings]: b.score });
       setBalls([b]);
       setScorecardBalls([b]);
+    } else if (isNewInnings) {
+      setScores((s) => ({ ...s, [b.innings]: b.score }));
+      setBalls([b]);
+      setScorecardBalls((list) => [...list, b].slice(-1000));
     } else {
       setScores((s) => ({ ...s, [b.innings]: b.score }));
       setBalls((list) => [...list, b].slice(-FEED_LIMIT));
@@ -127,9 +134,12 @@ export function useMatch() {
       const rawList = ballsRes.balls;
       const g = infoRes.match.game;
       const list = Number.isInteger(g) && g >= 1 ? rawList.filter((b) => b.game === g) : rawList;
+      const curInnings = list.length ? list[list.length - 1].innings : (infoRes.match.current?.innings ?? null);
+      const feedList = curInnings ? list.filter((b) => b.innings === curInnings) : list;
       game.current = g;
+      innings.current = curInnings;
       lastSeq.current = rawList.length ? rawList[rawList.length - 1].seq : 0;
-      setBalls(list.slice(-FEED_LIMIT));
+      setBalls(feedList.slice(-FEED_LIMIT));
       setScorecardBalls(list);
       setScores(infoRes.match.scoreboard || {});
       setChat(chatRes.messages);
@@ -148,12 +158,15 @@ export function useMatch() {
       const snap = loadSnapshot();
       if (snap?.info) {
         const cachedBalls = snap.scorecardBalls || [];
+        const cachedInnings = cachedBalls.length ? cachedBalls[cachedBalls.length - 1].innings : (snap.info.current?.innings ?? null);
+        const cachedFeed = cachedInnings ? cachedBalls.filter((b) => b.innings === cachedInnings) : cachedBalls;
         setInfo(snap.info);
         setScores(snap.scores || {});
-        setBalls(cachedBalls.slice(-FEED_LIMIT));
+        setBalls(cachedFeed.slice(-FEED_LIMIT));
         setScorecardBalls(cachedBalls);
         setSummaries(snap.summaries || []);
         game.current = snap.info.game;
+        innings.current = cachedInnings;
         lastSeq.current = cachedBalls.length ? cachedBalls[cachedBalls.length - 1].seq : 0;
         setOffline(true);
         setStatus('reconnecting');
