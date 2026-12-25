@@ -4,6 +4,20 @@ A real-time cricket match centre: live scoreboard, ball-by-ball feed with AI com
 
 Stack: Node 22+ + Express + `ws`, MongoDB Atlas, React (Vite), Gemini (`gemini-3.5-flash-lite`) for AI.
 
+## Live URLs
+
+- **Frontend (Firebase Hosting):** https://krikbuzzlive.web.app
+- **Backend API & WebSocket (Render):** https://krikbuzz-4y69.onrender.com (also serves the full app from a single origin)
+  - Health check: `GET https://krikbuzz-4y69.onrender.com/api/health`
+  - WebSocket: `wss://krikbuzz-4y69.onrender.com/ws?matchId=demo&since=0`
+
+> **Note for automated tests:** Firebase Hosting's free Spark plan serves static files only and does not proxy `/api/**` or `/ws`. Point API and WebSocket contract tests at `https://krikbuzz-4y69.onrender.com`. Render's free tier sleeps after ~15 minutes of inactivity and may take 30–60 seconds to wake on the first request.
+
+## Test logins
+
+- **Fan account:** Sign up directly on the site (`/signup`) or via `POST /api/auth/signup` with any email, name, and 8+ character password. Public signup always assigns role `fan`.
+- **Admin account (for `POST /api/matches/:id/simulate`):** Seeded automatically at startup from `ADMIN_EMAIL` and `ADMIN_PASSWORD` environment variables (never committed to the repo). Share test admin credentials separately through the submission form rather than committing them here.
+
 ## Run it
 
 ```bash
@@ -94,3 +108,15 @@ Because persistence happens before broadcast, a ball is always in the stored rep
   - **PWA installability:** `client/public/manifest.webmanifest` currently has `"icons": []`.
   - **Background Web Push (VAPID):** wicket notifications work while the app is open, not when closed.
 - **Verified:** All 24 unit/contract tests pass (`npm test`), client production build succeeds (`npm run build`), and end-to-end startup verified against live MongoDB Atlas (`krikbuzz`) and Gemini (`gemini-3.5-flash-lite`). On Gemini's free tier, background commentary uses the 429 cooldown and throttling described above and falls back to grounded templates whenever quota is exhausted.
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for the system diagram, MongoDB data model, replay protocol, and scaling trade-offs.
+
+## AI usage log
+
+Record how AI tools were used while building this project (fill in any additional entries before submitting):
+
+| Date | Area | Tool / Model | Summary of use & human review |
+|---|---|---|---|
+| 2026-12-21 | Core backend, tests & React UI | Coding assistant + Gemini | Scaffolded Express/`ws` API, ball simulator, MongoDB/in-memory stores, contract tests, and mobile-first UI; reviewed scoring rules, replay ordering, and ran `npm test`. |
+| 2026-12-22 | Bonus features & CI/CD | Coding assistant | Added innings summaries, offline scorecard shell, voice Ask, and deployment workflow; checked grounding logic and UI states. |
+| 2026-12-24 | Deployment, responsive CSS & docs | Antigravity | Configured free Firebase Hosting + Render backend (`VITE_API_URL`), updated GitHub Actions CI/CD, improved mobile/tablet responsiveness in `client/src/styles.css`, and added `ARCHITECTURE.md` + updated `README.md`. |
