@@ -241,8 +241,26 @@ test('ask: grounded answers and refusals', async () => {
   assert.equal((await api('/api/matches/demo/ask', { body: { question: '' } })).status, 400);
 });
 
-test('summaries endpoint returns an innings summary list', async () => {
+test('summaries endpoint generates and returns 3 highlights when innings 1 ends', async () => {
+  // Play until innings 1 ends and innings 2 begins
+  for (let i = 0; i < 200; i++) {
+    const m = (await api('/api/matches/demo')).body.match;
+    if (m.current?.innings === 2) break;
+    await emit(1);
+  }
+  const m = (await api('/api/matches/demo')).body.match;
+  assert.equal(m.current?.innings, 2, 'innings 1 should have ended');
+
+  const ok = await until(async () => {
+    const res = await api('/api/matches/demo/summaries');
+    return res.status === 200 && res.body.summaries.length > 0;
+  }, 3000);
+  assert.ok(ok, 'innings summary should be generated');
+
   const r = await api('/api/matches/demo/summaries');
   assert.equal(r.status, 200);
-  assert.ok(Array.isArray(r.body.summaries));
+  const s = r.body.summaries[0];
+  assert.equal(s.game, m.game);
+  assert.equal(s.innings, 1);
+  assert.equal(s.highlights.length, 3);
 });

@@ -146,26 +146,47 @@ export function createApp({ config, store, hub, engine, ai, simulator }) {
     res.json({ leaderboard: await store.leaderboard(req.match.id, 50, { game }) });
   }));
 
+  function isValidSummary(s, maxOvers) {
+    if (!s || !Number.isInteger(s.game) || s.game < 1) return false;
+    if (!Array.isArray(s.highlights) || s.highlights.length === 0) return false;
+    const ov = Number(s.overs);
+    return Number.isFinite(ov) && ov >= 0 && ov <= maxOvers;
+  }
+
   app.get('/api/matches/:id/summaries', withMatch, wrap(async (req, res) => {
-    const raw = await store.getSummaries(req.match.id, 10);
     const maxOvers = req.match.oversPerInnings || OVERS_PER_INNINGS;
-    let summaries = raw.filter(
-      (s) => Number.isInteger(s.game) && s.game >= 1 && Number(s.overs) <= maxOvers,
-    );
-    // Guarantee an innings 1 summary exists once innings 2 is underway.
+    let summaries = [];
+    try {
+      const raw = await store.getSummaries(req.match.id, 10);
+      summaries = raw.filter((s) => isValidSummary(s, maxOvers));
+    } catch (e) {
+      console.error('getSummaries failed', e.message);
+    }
+
+    // Guarantee a summary exists as soon as an innings ends (even if async generation raced or DB write failed).
     const last = await store.getLastBall(req.match.id);
-    if (last && Number.isInteger(last.game) && last.game >= 1 && last.innings === 2) {
-      const hasInn1 = summaries.some((s) => s.game === last.game && s.innings === 1);
-      if (!hasInn1 && ai.inningsSummary) {
+    const completedInnings =
+      last && Number.isInteger(last.game) && last.game >= 1
+        ? (last.inningsEnd ? last.innings : (last.innings === 2 ? 1 : null))
+        : null;
+
+    if (completedInnings) {
+      const exists = summaries.some((s) => s.game === last.game && s.innings === completedInnings);
+      if (!exists && ai.inningsSummary) {
         try {
           const gameBalls = await store.getBalls(req.match.id, { game: last.game });
-          const inn1Balls = gameBalls.filter((b) => b.innings === 1);
-          if (inn1Balls.length) {
-            const generated = await ai.inningsSummary(inn1Balls, req.match, last.game, 1);
+          const innBalls = gameBalls.filter((b) => b.innings === completedInnings);
+          if (innBalls.length) {
+            const generated = await ai.inningsSummary(innBalls, req.match, last.game, completedInnings);
             if (generated) {
-              const saved = await store.saveSummary(req.match.id, generated);
+              let saved = { id: `${req.match.id}:${generated.game}:${generated.innings}`, matchId: req.match.id, ...generated };
+              try {
+                saved = await store.saveSummary(req.match.id, generated);
+                hub.broadcast(req.match.id, { type: 'innings_summary', summary: saved });
+              } catch (saveErr) {
+                console.error('on-demand saveSummary failed', saveErr.message);
+              }
               summaries = [saved, ...summaries];
-              hub.broadcast(req.match.id, { type: 'innings_summary', summary: saved });
             }
           }
         } catch (e) {

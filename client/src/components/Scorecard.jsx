@@ -55,9 +55,13 @@ export default function Scorecard({ balls, info, scores, summaries = [], offline
 
   const maxOvers = info?.oversPerInnings || 20;
   const validSummaries = summaries.filter(
-    (s) => Number.isInteger(s.game) && s.game >= 1 && Number(s.overs) <= maxOvers,
+    (s) => Number.isInteger(s.game) && s.game >= 1 && Array.isArray(s.highlights) && s.highlights.length > 0 && Number(s.overs) <= maxOvers,
   );
-  const latestSummary = validSummaries.find((s) => s.game === info?.game) || validSummaries[0] || null;
+  const currentGameSummaries = validSummaries.filter((s) => s.game === info?.game);
+  const latestSummary =
+    currentGameSummaries.find((s) => s.innings === selectedInnings)
+    || currentGameSummaries[0]
+    || null;
 
   useEffect(() => {
     if (info?.current?.innings) setInnings(info.current.innings);
