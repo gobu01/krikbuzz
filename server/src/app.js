@@ -136,26 +136,50 @@ export function createApp({ config, store, hub, engine, ai, simulator }) {
   }));
 
   app.get('/api/matches/:id/predictions/mine', withMatch, auth.requireAuth, wrap(async (req, res) => {
-    const list = await store.getUserPredictions(req.match.id, req.user.id, 50);
+    const { game } = engine.getState(req.match.id);
+    const list = await store.getUserPredictions(req.match.id, req.user.id, 50, { game });
     res.json({ predictions: list.map(({ id, game, innings, over, bucket, points, scored }) => ({ id, game, innings, over, bucket, points, scored })) });
   }));
 
   app.get('/api/matches/:id/leaderboard', withMatch, wrap(async (req, res) => {
-    res.json({ leaderboard: await store.leaderboard(req.match.id, 50) });
+    const { game } = engine.getState(req.match.id);
+    res.json({ leaderboard: await store.leaderboard(req.match.id, 50, { game }) });
   }));
 
   app.get('/api/matches/:id/summaries', withMatch, wrap(async (req, res) => {
     const raw = await store.getSummaries(req.match.id, 10);
     const maxOvers = req.match.oversPerInnings || OVERS_PER_INNINGS;
-    const summaries = raw.filter(
+    let summaries = raw.filter(
       (s) => Number.isInteger(s.game) && s.game >= 1 && Number(s.overs) <= maxOvers,
     );
+    // Guarantee an innings 1 summary exists once innings 2 is underway.
+    const last = await store.getLastBall(req.match.id);
+    if (last && Number.isInteger(last.game) && last.game >= 1 && last.innings === 2) {
+      const hasInn1 = summaries.some((s) => s.game === last.game && s.innings === 1);
+      if (!hasInn1 && ai.inningsSummary) {
+        try {
+          const gameBalls = await store.getBalls(req.match.id, { game: last.game });
+          const inn1Balls = gameBalls.filter((b) => b.innings === 1);
+          if (inn1Balls.length) {
+            const generated = await ai.inningsSummary(inn1Balls, req.match, last.game, 1);
+            if (generated) {
+              const saved = await store.saveSummary(req.match.id, generated);
+              summaries = [saved, ...summaries];
+              hub.broadcast(req.match.id, { type: 'innings_summary', summary: saved });
+            }
+          }
+        } catch (e) {
+          console.error('on-demand summary failed', e.message);
+        }
+      }
+    }
     res.json({ summaries });
   }));
 
   // ---------- chat ----------
   app.get('/api/matches/:id/chat', withMatch, wrap(async (req, res) => {
-    const msgs = await store.getChat(req.match.id, 50);
+    const { game } = engine.getState(req.match.id);
+    const msgs = await store.getChat(req.match.id, 50, { game });
     res.json({ messages: msgs.map(({ id, userId, name, text, ts }) => ({ id, userId, name, text, ts })) });
   }));
 
@@ -169,7 +193,8 @@ export function createApp({ config, store, hub, engine, ai, simulator }) {
     }
     const verdict = await moderator.check(text);
     if (verdict.blocked) return res.status(422).json({ error: 'Message blocked by moderation', reason: verdict.reason });
-    const saved = await store.addChat(req.match.id, { userId: req.user.id, name: req.user.name, text });
+    const { game } = engine.getState(req.match.id);
+    const saved = await store.addChat(req.match.id, { userId: req.user.id, name: req.user.name, text, game });
     const message = { id: saved.id, userId: saved.userId, name: saved.name, text: saved.text, ts: saved.ts };
     hub.broadcast(req.match.id, { type: 'chat', message });
     res.status(201).json({ message });

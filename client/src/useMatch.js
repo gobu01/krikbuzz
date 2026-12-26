@@ -56,10 +56,17 @@ export function useMatch() {
       setScores({ [b.innings]: b.score });
       setBalls([b]);
       setScorecardBalls([b]);
+      setChat([]);
+      setLeaderboard([]);
+      setSummaries([]);
+      setOverResult(null);
     } else if (isNewInnings) {
       setScores((s) => ({ ...s, [b.innings]: b.score }));
       setBalls([b]);
       setScorecardBalls((list) => [...list, b].slice(-1000));
+      api(m('/summaries'))
+        .then((res) => setSummaries(res.summaries || []))
+        .catch(() => {});
     } else {
       setScores((s) => ({ ...s, [b.innings]: b.score }));
       setBalls((list) => [...list, b].slice(-FEED_LIMIT));
@@ -104,6 +111,12 @@ export function useMatch() {
       else if (msg.type === 'leaderboard') setLeaderboard(msg.leaderboard);
       else if (msg.type === 'innings_summary') {
         setSummaries((l) => (l.some((x) => x.id === msg.summary.id) ? l : [msg.summary, ...l].slice(0, 10)));
+      }
+      else if (msg.type === 'match_reset') {
+        setChat([]);
+        setLeaderboard([]);
+        setSummaries([]);
+        setOverResult(null);
       }
       else if (msg.type === 'over_result') {
         setOverResult(msg);

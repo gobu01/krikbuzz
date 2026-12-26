@@ -49,7 +49,7 @@ export function createEngine({ store, hub, ai, log = console }) {
     for (const p of preds) await store.setPredictionPoints(p.id, predictionPoints(p.bucket, bucket));
     hub.broadcast(matchId, { type: 'over_result', game, innings, over, runs, bucket, predictions: preds.length });
     if (preds.length) {
-      hub.broadcast(matchId, { type: 'leaderboard', leaderboard: await store.leaderboard(matchId, 10) });
+      hub.broadcast(matchId, { type: 'leaderboard', leaderboard: await store.leaderboard(matchId, 10, { game }) });
     }
   }
 
@@ -79,7 +79,7 @@ export function createEngine({ store, hub, ai, log = console }) {
         const saved = await store.saveSummary(matchId, summary);
         hub.broadcast(matchId, { type: 'innings_summary', summary: saved });
       } catch (e) {
-        log.warn?.('innings summary failed', e.message);
+        log.error?.('innings summary failed', e.message);
       }
     });
   }
@@ -140,6 +140,10 @@ export function createEngine({ store, hub, ai, log = console }) {
     queueCommentary(matchId, ball);
     if (d.inningsEnd) queueInningsSummary(matchId, game, d.innings);
     if (finishedOver) await scoreOver(matchId, finishedOver.game, finishedOver.innings, finishedOver.over, finishedOver.runs);
+    if (d.matchEnd) {
+      hub.broadcast(matchId, { type: 'leaderboard', leaderboard: [] });
+      hub.broadcast(matchId, { type: 'match_reset', game: game + 1 });
+    }
     return ball;
   }
 

@@ -102,20 +102,24 @@ export function createMongoStore({ uri, dbName }) {
     async setPredictionPoints(id, points) {
       await db.collection('predictions').updateOne({ _id: id }, { $set: { points, scored: true } });
     },
-    async getUserPredictions(matchId, userId, limit = 50) {
+    async getUserPredictions(matchId, userId, limit = 50, { game = null } = {}) {
+      const q = { matchId, userId };
+      if (game !== null) q.game = game;
       const docs = await db
         .collection('predictions')
-        .find({ matchId, userId })
+        .find(q)
         .sort({ createdAt: -1 })
         .limit(limit)
         .toArray();
       return docs.map(strip);
     },
-    async leaderboard(matchId, limit = 50) {
+    async leaderboard(matchId, limit = 50, { game = null } = {}) {
+      const match = { matchId, scored: true };
+      if (game !== null) match.game = game;
       const rows = await db
         .collection('predictions')
         .aggregate([
-          { $match: { matchId, scored: true } },
+          { $match: match },
           {
             $group: {
               _id: '$userId',
@@ -144,8 +148,10 @@ export function createMongoStore({ uri, dbName }) {
       await db.collection('chat').insertOne(doc);
       return strip(doc);
     },
-    async getChat(matchId, limit = 50) {
-      const docs = await db.collection('chat').find({ matchId }).sort({ ts: -1 }).limit(limit).toArray();
+    async getChat(matchId, limit = 50, { game = null } = {}) {
+      const q = { matchId };
+      if (game !== null) q.game = game;
+      const docs = await db.collection('chat').find(q).sort({ ts: -1 }).limit(limit).toArray();
       return docs.reverse().map(strip);
     },
 

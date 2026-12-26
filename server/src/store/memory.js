@@ -82,17 +82,17 @@ export function createMemoryStore() {
         p.scored = true;
       }
     },
-    async getUserPredictions(matchId, userId, limit = 50) {
+    async getUserPredictions(matchId, userId, limit = 50, { game = null } = {}) {
       return predictions
-        .filter((x) => x.matchId === matchId && x.userId === userId)
+        .filter((x) => x.matchId === matchId && x.userId === userId && (game === null || x.game === game))
         .sort((a, b) => b.createdAt - a.createdAt)
         .slice(0, limit)
         .map((x) => ({ ...x }));
     },
-    async leaderboard(matchId, limit = 50) {
+    async leaderboard(matchId, limit = 50, { game = null } = {}) {
       const agg = new Map();
       for (const p of predictions) {
-        if (p.matchId !== matchId || !p.scored) continue;
+        if (p.matchId !== matchId || !p.scored || (game !== null && p.game !== game)) continue;
         const a = agg.get(p.userId) || { userId: p.userId, name: p.userName, points: 0, predictions: 0, correct: 0 };
         a.points += p.points;
         a.predictions += 1;
@@ -111,8 +111,11 @@ export function createMemoryStore() {
       chat.get(matchId).push(m);
       return { ...m };
     },
-    async getChat(matchId, limit = 50) {
-      return (chat.get(matchId) || []).slice(-limit).map((m) => ({ ...m }));
+    async getChat(matchId, limit = 50, { game = null } = {}) {
+      return (chat.get(matchId) || [])
+        .filter((m) => game === null || m.game === game)
+        .slice(-limit)
+        .map((m) => ({ ...m }));
     },
 
     async saveSummary(matchId, summary) {
