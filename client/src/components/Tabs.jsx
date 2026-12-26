@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 
 export const TABS = [
-  { id: 'feed', label: 'Ball-by-Ball', shortLabel: 'Feed' },
+  { id: 'feed', label: 'Feed', shortLabel: 'Feed' },
   { id: 'scorecard', label: 'Scorecard', shortLabel: 'Scorecard' },
   { id: 'predict', label: 'Predictions', shortLabel: 'Predict' },
   { id: 'chat', label: 'Fan Chat', shortLabel: 'Chat' },
